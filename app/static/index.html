@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rozana Agent — Approval Inbox</title>
+<style>
+  :root { --bg:#faf7f2; --card:#fff; --ink:#1c1917; --muted:#78716c; --line:#e7e0d6;
+          --accent:#ea580c; --green:#16a34a; --yellow:#ca8a04; --red:#dc2626; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:28px 20px 8px; max-width:880px; margin:0 auto; }
+  h1 { margin:0; font-size:30px; letter-spacing:-.02em; }
+  h1 span { color:var(--accent); }
+  .tag { color:var(--muted); margin:6px 0 0; }
+  main { max-width:880px; margin:0 auto; padding:16px 20px 48px; }
+  .tools { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin:18px 0; }
+  .tool { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .tool h3 { margin:0 0 6px; font-size:16px; }
+  .tool p { margin:0; color:var(--muted); font-size:14px; line-height:1.45; }
+  .badge { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.04em;
+           padding:2px 8px; border-radius:999px; background:#ffedd5; color:#9a3412; margin-bottom:8px; }
+  h2 { font-size:19px; margin:26px 0 10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:10px; }
+  .card .title { font-weight:650; }
+  .card .detail { color:var(--muted); font-size:14px; margin-top:4px; line-height:1.45; }
+  .meta { font-size:12px; color:var(--muted); margin-top:8px; }
+  .risk-green{color:var(--green);font-weight:700} .risk-yellow{color:var(--yellow);font-weight:700} .risk-red{color:var(--red);font-weight:700}
+  .row { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  button { border:0; border-radius:10px; padding:9px 16px; font-weight:650; cursor:pointer; font-size:14px; }
+  .approve { background:var(--accent); color:#fff; }
+  .reject { background:#f5f0e8; color:var(--ink); }
+  .ghost { background:transparent; border:1px solid var(--line); color:var(--ink); }
+  .empty { color:var(--muted); border:1px dashed var(--line); border-radius:14px; padding:22px; text-align:center; }
+  ul.plain { list-style:none; padding:0; margin:0; }
+  ul.plain li { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 16px; margin-bottom:8px; font-size:14px; }
+  .log { font-size:13px; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rozana <span>Agent</span></h1>
+  <p class="tag">Nothing slips — your tasks, your money, your promises.<br>
+  AI does the work, you approve. Your data stays on your machine.</p>
+</header>
+<main>
+  <section class="tools">
+    <div class="tool"><span class="badge">STEP B · COMING NEXT</span>
+      <h3>📸 Screenshot-to-Task</h3>
+      <p>Drop a screenshot. Rozana reads it and proposes the task, date and reminder.</p></div>
+    <div class="tool"><span class="badge">STEP C · PLANNED</span>
+      <h3>🧾 Gmail Purchase &amp; Renewal Tracker</h3>
+      <p>Connect multiple Gmail accounts. See every purchase and the next renewal date, per account and combined.</p></div>
+    <div class="tool"><span class="badge">STEP D · PLANNED</span>
+      <h3>🤝 Promise Tracker</h3>
+      <p>Promises from screenshots and email, remembered and flagged before they break.</p></div>
+  </section>
+
+  <h2>Approval Inbox</h2>
+  <div id="proposals"></div>
+  <div class="row">
+    <button class="ghost" onclick="seedDemo()">Load demo proposals</button>
+    <button class="ghost" onclick="refresh()">Refresh</button>
+  </div>
+
+  <h2>Tasks</h2>
+  <ul class="plain" id="tasks"></ul>
+
+  <h2>Promises</h2>
+  <ul class="plain" id="promises"></ul>
+
+  <h2>Activity Log</h2>
+  <ul class="plain log" id="log"></ul>
+</main>
+<script>
+async function api(path, options) {
+  const res = await fetch(path, options);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function refresh() {
+  const [proposals, tasks, promises, log] = await Promise.all([
+    api('/api/proposals?status=pending'), api('/api/tasks'),
+    api('/api/promises'), api('/api/log')]);
+  document.getElementById('proposals').innerHTML = proposals.length ? proposals.map(p => `
+    <div class="card">
+      <div class="title">${esc(p.title)}</div>
+      <div class="detail">${esc(p.detail)}</div>
+      <div class="meta">${esc(p.tool)} · source: ${esc(p.source || '-')} ·
+        risk: <span class="risk-${esc(p.risk)}">${esc(p.risk)}</span></div>
+      <div class="row">
+        <button class="approve" onclick="decide(${p.id}, 'approve')">Approve</button>
+        <button class="reject" onclick="decide(${p.id}, 'reject')">Reject</button>
+      </div>
+    </div>`).join('')
+    : '<div class="empty">No pending proposals. Load the demo to see the approval flow.</div>';
+  document.getElementById('tasks').innerHTML = tasks.length
+    ? tasks.map(t => `<li>✅ ${esc(t.title)}${t.due_at ? ' · due ' + esc(t.due_at) : ''}</li>`).join('')
+    : '<li>No tasks yet.</li>';
+  document.getElementById('promises').innerHTML = promises.length
+    ? promises.map(p => `<li>🤝 ${esc(p.promise)}${p.person ? ' — ' + esc(p.person) : ''}${p.due_at ? ' · due ' + esc(p.due_at) : ''}</li>`).join('')
+    : '<li>No promises yet.</li>';
+  document.getElementById('log').innerHTML = log.length
+    ? log.map(l => `<li>${esc(l.created_at)} · ${esc(l.event)} · ${esc(l.detail)}</li>`).join('')
+    : '<li>No activity yet.</li>';
+}
+async function decide(id, action) {
+  await api(`/api/proposals/${id}/${action}`, {method: 'POST'});
+  refresh();
+}
+async function seedDemo() {
+  await api('/api/demo/seed', {method: 'POST'});
+  refresh();
+}
+refresh();
+</script>
+</body>
+</html>
