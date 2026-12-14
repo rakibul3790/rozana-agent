@@ -19,6 +19,8 @@ from pydantic import BaseModel
 
 from app.core import RozanaCore
 from automations.gmail_purchase_renewal.service import GmailError, PurchaseTracker
+from automations.promise_tracker.service import (
+    PromiseError, PromiseTracker, followup_draft)
 from automations.screenshot_to_task.analyzer import (
     AnalyzerError,
     analyze_screenshot,
@@ -29,9 +31,10 @@ from automations.screenshot_to_task.analyzer import (
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = os.environ.get("ROZANA_DB", "rozana.db")
 
-app = FastAPI(title="Rozana Agent", version="0.3.0")
+app = FastAPI(title="Rozana Agent", version="0.4.0")
 core = RozanaCore(DB_PATH)
 tracker = PurchaseTracker(DB_PATH)
+promises = PromiseTracker(DB_PATH)
 
 
 class ProposalIn(BaseModel):
@@ -51,7 +54,7 @@ class SettingsIn(BaseModel):
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "app": "rozana-agent", "version": "0.3.0", "step": "C-gmail-purchase-renewal"}
+    return {"ok": True, "app": "rozana-agent", "version": "0.4.0", "step": "D-promise-tracker"}
 
 
 @app.get("/api/proposals")
@@ -108,7 +111,7 @@ def list_tasks() -> list[dict]:
 
 @app.get("/api/promises")
 def list_promises() -> list[dict]:
-    return core.list_promises()
+    return promises.list_promises()
 
 
 @app.get("/api/log")
@@ -257,3 +260,80 @@ def gmail_demo() -> dict:
     result = tracker.seed_demo()
     core.log("gmail_demo_seeded", str(result["added"]))
     return {**result, "overview": tracker.overview()}
+
+
+# ------------------------------------------------------------ Promise Tracker
+
+class PromiseIn(BaseModel):
+    person: str = ""
+    promise: str
+    due_at: str | None = None
+
+
+class PromiseDetectIn(BaseModel):
+    text: str
+    person: str = ""
+
+
+@app.post("/api/promises", status_code=201)
+def add_promise(body: PromiseIn) -> dict:
+    try:
+        record = promises.add_promise(body.person, body.promise, body.due_at)
+    except PromiseError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    core.log("promise_added_manual", record["promise"])
+    return record
+
+
+@app.post("/api/promises/detect", status_code=201)
+def detect_promise(body: PromiseDetectIn) -> dict:
+    try:
+        return promises.propose_from_text(core, body.text, person=body.person)
+    except PromiseError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/promises/stats")
+def promise_stats() -> dict:
+    return {"stats": promises.stats(), "reminders": promises.reminders()}
+
+
+@app.post("/api/promises/{promise_id}/complete")
+def complete_promise(promise_id: int) -> dict:
+    try:
+        record = promises.complete(promise_id)
+    except PromiseError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    core.log("promise_done", record["promise"])
+    return record
+
+
+@app.post("/api/promises/{promise_id}/cancel")
+def cancel_promise(promise_id: int) -> dict:
+    try:
+        record = promises.cancel(promise_id)
+    except PromiseError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    core.log("promise_cancelled", record["promise"])
+    return record
+
+
+@app.post("/api/promises/{promise_id}/followup-draft")
+def promise_followup_draft(promise_id: int, language: str = "en") -> dict:
+    try:
+        record = promises.get_promise(promise_id)
+    except PromiseError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"draft": followup_draft(record, language=language),
+            "note": "Draft only — Rozana never sends messages for you."}
+
+
+@app.post("/api/promises/scan-gmail")
+def scan_gmail_promises(email: str) -> dict:
+    """Explicit scan of sent mail for promises (read-only, proposals only)."""
+    try:
+        result = promises.scan_gmail_sent(core, tracker, email)
+    except Exception as exc:  # GmailError and friends
+        raise HTTPException(400, str(exc)) from exc
+    core.log("promise_gmail_scan", email)
+    return result

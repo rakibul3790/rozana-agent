@@ -15,7 +15,7 @@ stays on your own machine.
 |---|---|---|
 | 📸 **Screenshot-to-Task** | Drop a screenshot; Rozana reads it and proposes the task, date and reminder | ✅ Ready (Step B) |
 | 🧾 **Gmail Purchase & Renewal Tracker** | Connect multiple Gmail accounts; see every purchase (what, when, how much) and the next subscription renewal date — per account and combined | ✅ Ready (Step C) |
-| 🤝 **Promise Tracker** | Promises from screenshots and email, remembered and flagged before they break | Step D — planned |
+| 🤝 **Promise Tracker** | Promises from screenshots and email, remembered and flagged before they break | ✅ Ready (Step D) |
 
 The long-term roadmap is **50 daily-task automations** in 10 categories.
 See [docs/ROADMAP_50_TOOLS.md](docs/ROADMAP_50_TOOLS.md) and the detailed

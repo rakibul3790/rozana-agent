@@ -51,7 +51,7 @@
     <div class="tool"><span class="badge">STEP C · READY</span>
       <h3>🧾 Gmail Purchase &amp; Renewal Tracker</h3>
       <p>Connect multiple Gmail accounts. See every purchase and the next renewal date, per account and combined.</p></div>
-    <div class="tool"><span class="badge">STEP D · PLANNED</span>
+    <div class="tool"><span class="badge">STEP D · READY</span>
       <h3>🤝 Promise Tracker</h3>
       <p>Promises from screenshots and email, remembered and flagged before they break.</p></div>
   </section>
@@ -102,7 +102,27 @@
   <h2>Tasks</h2>
   <ul class="plain" id="tasks"></ul>
 
-  <h2>Promises</h2>
+  <h2>🤝 Promise Tracker</h2>
+  <div class="card">
+    <div class="detail">Promises from screenshots, email or your own note — tracked
+      with due-soon and overdue warnings. Rozana drafts follow-ups, never sends them.</div>
+    <div id="promiseStats" class="meta"></div>
+    <div class="row">
+      <input id="promisePerson" placeholder="To whom? (e.g. Karim)"
+        style="flex:1;min-width:140px;border:1px solid var(--line);border-radius:10px;padding:9px;font:inherit">
+      <input id="promiseText" placeholder="Promise (e.g. Send the report)"
+        style="flex:2;min-width:180px;border:1px solid var(--line);border-radius:10px;padding:9px;font:inherit">
+      <input id="promiseDue" type="date"
+        style="border:1px solid var(--line);border-radius:10px;padding:9px;font:inherit">
+      <button class="approve" onclick="addPromise()">Add promise</button>
+    </div>
+    <div class="row">
+      <input id="detectText" placeholder='Or paste text: "I will send it tomorrow" / "আমি আগামীকাল পাঠিয়ে দেবো"'
+        style="flex:1;min-width:220px;border:1px solid var(--line);border-radius:10px;padding:9px;font:inherit">
+      <button class="ghost" onclick="detectPromise()">Detect promise</button>
+    </div>
+    <div id="promiseStatus" class="meta"></div>
+  </div>
   <ul class="plain" id="promises"></ul>
 
   <h2>Activity Log</h2>
@@ -135,9 +155,27 @@ async function refresh() {
   document.getElementById('tasks').innerHTML = tasks.length
     ? tasks.map(t => `<li>✅ ${esc(t.title)}${t.due_at ? ' · due ' + esc(t.due_at) : ''}</li>`).join('')
     : '<li>No tasks yet.</li>';
+  const icon = {overdue:'🔴', due_soon:'🟡', open:'🤝', done:'✅', cancelled:'⚪'};
   document.getElementById('promises').innerHTML = promises.length
-    ? promises.map(p => `<li>🤝 ${esc(p.promise)}${p.person ? ' — ' + esc(p.person) : ''}${p.due_at ? ' · due ' + esc(p.due_at) : ''}</li>`).join('')
-    : '<li>No promises yet.</li>';
+    ? promises.map(p => `<li>${icon[p.computed_status] || '🤝'} <b>${esc(p.promise)}</b>
+        ${p.person ? ' — ' + esc(p.person) : ''}
+        ${p.due_at ? ' · due ' + esc(String(p.due_at).slice(0,10)) : ''}
+        · ${esc(p.computed_status)}${p.days_left !== null && p.days_left !== undefined
+          ? ' (' + p.days_left + ' days)' : ''}
+        ${p.status === 'open' ? `<div class="row">
+          <button class="approve" onclick="promiseAction(${p.id},'complete')">Done</button>
+          <button class="reject" onclick="promiseAction(${p.id},'cancel')">Cancel</button>
+          <button class="ghost" onclick="followupDraft(${p.id})">Follow-up draft</button>
+        </div><div class="meta" id="draft-${p.id}"></div>` : ''}
+      </li>`).join('')
+    : '<li>No promises yet. Add one above, or approve a detected promise.</li>';
+  try {
+    const s = await api('/api/promises/stats');
+    const st = s.stats;
+    document.getElementById('promiseStats').textContent =
+      `Open ${st.open} · Due soon ${st.due_soon} · Overdue ${st.overdue} · Done ${st.done}` +
+      (st.kept_rate !== null ? ` · Kept rate ${Math.round(st.kept_rate * 100)}%` : '');
+  } catch (e) {}
   document.getElementById('log').innerHTML = log.length
     ? log.map(l => `<li>${esc(l.created_at)} · ${esc(l.event)} · ${esc(l.detail)}</li>`).join('')
     : '<li>No activity yet.</li>';
@@ -253,6 +291,36 @@ async function demoGmail() {
 async function disconnectGmail(email) {
   await api('/api/gmail/accounts/' + encodeURIComponent(email), {method: 'DELETE'});
   refreshGmail();
+}
+async function addPromise() {
+  const person = document.getElementById('promisePerson').value.trim();
+  const promise = document.getElementById('promiseText').value.trim();
+  const due = document.getElementById('promiseDue').value || null;
+  if (!promise) return;
+  await api('/api/promises', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({person, promise, due_at: due})});
+  document.getElementById('promiseText').value = '';
+  refresh();
+}
+async function detectPromise() {
+  const text = document.getElementById('detectText').value.trim();
+  const status = document.getElementById('promiseStatus');
+  if (!text) return;
+  try {
+    await api('/api/promises/detect', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({text})});
+    status.textContent = 'Promise detected — approve it in the Approval Inbox above.';
+    document.getElementById('detectText').value = '';
+  } catch (e) { status.textContent = e.message; }
+  refresh();
+}
+async function promiseAction(id, action) {
+  await api(`/api/promises/${id}/${action}`, {method:'POST'});
+  refresh();
+}
+async function followupDraft(id) {
+  const data = await api(`/api/promises/${id}/followup-draft`, {method:'POST'});
+  document.getElementById('draft-' + id).textContent = data.draft + ' (' + data.note + ')';
 }
 refresh();
 refreshGmail();
