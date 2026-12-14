@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -202,22 +202,58 @@ def gmail_overview() -> dict:
 
 
 @app.get("/api/gmail/connect")
-def gmail_connect() -> dict:
-    try:
-        return {"auth_url": tracker.auth_url()}
-    except GmailError as exc:
-        raise HTTPException(400, str(exc)) from exc
+def gmail_connect(request: Request) -> dict:
+    """Own OAuth client if configured, otherwise Rozana Connect broker."""
+    if tracker.oauth_configured():
+        return {"auth_url": tracker.auth_url(), "via": "own-client"}
+    local_base = str(request.base_url).rstrip("/")
+    return {"auth_url": tracker.connect_via_broker_url(local_base),
+            "via": "rozana-connect"}
 
 
 @app.get("/api/gmail/callback")
-def gmail_callback(code: str = "", error: str = "") -> RedirectResponse:
+def gmail_callback(code: str = "", error: str = "", state: str = "") -> RedirectResponse:
     if error or not code:
         return RedirectResponse("/?gmail=error")
     try:
+        if state:  # broker flow: hand tokens back to the local instance
+            return RedirectResponse(tracker.broker_callback(code, state))
         email = tracker.handle_callback(code)
     except GmailError:
         return RedirectResponse("/?gmail=error")
     core.log("gmail_connected", email)
+    return RedirectResponse("/?gmail=connected")
+
+
+@app.get("/api/gmail/broker/start")
+def gmail_broker_start(return_to: str = "") -> RedirectResponse:
+    """Rozana Connect broker entry point for self-hosted instances."""
+    try:
+        return RedirectResponse(tracker.broker_start(return_to))
+    except GmailError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class BrokerClaimIn(BaseModel):
+    claim: str
+
+
+@app.post("/api/gmail/broker/claim")
+def gmail_broker_claim(body: BrokerClaimIn) -> dict:
+    try:
+        return tracker.broker_claim(body.claim)
+    except GmailError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/gmail/broker/complete")
+def gmail_broker_complete(claim: str = "") -> RedirectResponse:
+    """Local side: receive the one-time claim and store tokens locally."""
+    try:
+        email = tracker.complete_broker_claim(claim)
+    except Exception:
+        return RedirectResponse("/?gmail=error")
+    core.log("gmail_connected_broker", email)
     return RedirectResponse("/?gmail=connected")
 
 

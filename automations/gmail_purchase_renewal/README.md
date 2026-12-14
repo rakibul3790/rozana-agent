@@ -26,7 +26,17 @@ receipt and subscription mail and shows:
 - Duplicate mails about the same purchase (order + receipt + shipping)
   are counted once.
 
-## Setup (one time, ~5 minutes)
+## Easiest: Rozana Connect (no setup)
+
+Self-hosting locally? Just click **Connect with Google**. If you have not
+configured your own Google OAuth client, Rozana sends you to the Rozana
+Connect broker (rozana.pebion.com) to choose your account, then hands the
+tokens back to your machine through a one-time claim code. Your mail and
+tokens stay on your machine; the broker never reads your email. Set
+`ROZANA_CONNECT_BROKER` to use a different broker, or configure your own
+client below to skip the broker entirely.
+
+## Setup with your own Google client (one time, ~5 minutes)
 
 Rozana is self-hosted, so you use your own Google Cloud OAuth client —
 no third party ever sees your mail.

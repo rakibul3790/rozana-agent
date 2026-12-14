@@ -106,6 +106,32 @@ def test_parse_raw_email_for_imap():
     assert rec["renewal_confidence"] == "confirmed"
 
 
+def test_broker_return_to_must_be_loopback():
+    tracker = make_tracker()
+    assert tracker._valid_return_to(
+        "http://127.0.0.1:8000/api/gmail/broker/complete")
+    assert tracker._valid_return_to(
+        "http://localhost:9000/api/gmail/broker/complete")
+    assert not tracker._valid_return_to(
+        "https://evil.example.com/api/gmail/broker/complete")
+    assert not tracker._valid_return_to("http://127.0.0.1:8000/other")
+
+
+def test_broker_claim_is_one_time():
+    import time as _time
+    tracker = make_tracker()
+    tracker._broker_save({"claim123": {
+        "email": "a@gmail.com", "refresh_token": "r", "access_token": "a",
+        "expires": _time.time() + 60}})
+    result = tracker.broker_claim("claim123")
+    assert result["email"] == "a@gmail.com"
+    try:
+        tracker.broker_claim("claim123")
+        raise AssertionError("second claim must fail")
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

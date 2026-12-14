@@ -17,6 +17,8 @@ from email.header import decode_header
 from email.utils import parsedate_to_datetime
 import json
 import os
+import secrets
+import time
 import sqlite3
 import urllib.error
 import urllib.parse
@@ -165,7 +167,7 @@ class PurchaseTracker:
         return os.environ.get(
             "GOOGLE_REDIRECT_URI", "http://127.0.0.1:8000/api/gmail/callback")
 
-    def auth_url(self) -> str:
+    def auth_url(self, state: str = "") -> str:
         if not self.oauth_configured():
             raise GmailError(
                 "Google OAuth is not configured. Create a Google Cloud OAuth "
@@ -180,6 +182,8 @@ class PurchaseTracker:
             "access_type": "offline",
             "prompt": "consent select_account",
         }
+        if state:
+            params["state"] = state
         return "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode(params)
 
     def handle_callback(self, code: str) -> str:
@@ -529,3 +533,118 @@ class PurchaseTracker:
         except (TypeError, ValueError):
             email_date = datetime.now(timezone.utc)
         return parse_email(sender, subject, body, email_date)
+
+
+    # --------------------------------------- hosted connect broker (Rozana Connect)
+    # A self-hosted instance with no Google OAuth client of its own can send
+    # the user to a Rozana Connect broker (default rozana.pebion.com). The
+    # broker only opens Google's door: tokens are handed back through a
+    # one-time claim code and stored on the user's own machine.
+    BROKER_DEFAULT = "https://rozana.pebion.com"
+
+    @classmethod
+    def broker_base(cls) -> str:
+        return os.environ.get("ROZANA_CONNECT_BROKER", cls.BROKER_DEFAULT).rstrip("/")
+
+    @staticmethod
+    def _valid_return_to(url: str) -> bool:
+        """Only loopback return addresses: tokens must land on the user's machine."""
+        parsed = urllib.parse.urlparse(url)
+        return (parsed.scheme == "http"
+                and parsed.hostname in ("127.0.0.1", "localhost")
+                and parsed.path == "/api/gmail/broker/complete")
+
+    def _broker_file(self) -> Path:
+        return self.token_file.parent / "broker_pending.json"
+
+    def _broker_load(self) -> dict:
+        try:
+            data = json.loads(self._broker_file().read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            data = {}
+        now = time.time()
+        return {k: v for k, v in data.items() if v.get("expires", 0) > now}
+
+    def _broker_save(self, data: dict) -> None:
+        path = self._broker_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data), encoding="utf-8")
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+
+    def broker_start(self, return_to: str) -> str:
+        """Broker side: validate the local return address, start Google OAuth."""
+        if not self._valid_return_to(return_to):
+            raise GmailError("Return address must be a local Rozana instance "
+                             "(http://127.0.0.1:<port>/api/gmail/broker/complete)")
+        state = secrets.token_urlsafe(24)
+        pending = self._broker_load()
+        pending[state] = {"return_to": return_to, "expires": time.time() + 600}
+        self._broker_save(pending)
+        return self.auth_url(state=state)
+
+    def broker_callback(self, code: str, state: str) -> str:
+        """Broker side: exchange the code, return the local redirect URL."""
+        pending = self._broker_load()
+        entry = pending.pop(state, None)
+        if not entry or "return_to" not in entry:
+            raise GmailError("This connect link expired. Tap Connect with Google again.")
+        token = _http_json("https://oauth2.googleapis.com/token", form=True, data={
+            "code": code,
+            "client_id": self.oauth_credentials()[0],
+            "client_secret": self.oauth_credentials()[1],
+            "redirect_uri": self.redirect_uri(),
+            "grant_type": "authorization_code",
+        })
+        access = token.get("access_token")
+        if not access or not token.get("refresh_token"):
+            raise GmailError("Google did not return a refresh token")
+        info = _http_json("https://openidconnect.googleapis.com/v1/userinfo",
+                          headers={"Authorization": f"Bearer {access}"})
+        email = info.get("email")
+        if not email:
+            raise GmailError("Could not read the account email from Google")
+        claim = secrets.token_urlsafe(32)
+        pending[claim] = {
+            "email": email,
+            "refresh_token": token["refresh_token"],
+            "access_token": access,
+            "expires": time.time() + 300,
+        }
+        self._broker_save(pending)
+        separator = "&" if "?" in entry["return_to"] else "?"
+        return f"{entry['return_to']}{separator}claim={claim}"
+
+    def broker_claim(self, claim: str) -> dict:
+        """Broker side: one-time token handover to the local instance."""
+        pending = self._broker_load()
+        entry = pending.pop(claim, None)
+        self._broker_save(pending)
+        if not entry or "refresh_token" not in entry:
+            raise GmailError("Claim code expired or already used")
+        return {"email": entry["email"],
+                "refresh_token": entry["refresh_token"],
+                "access_token": entry["access_token"]}
+
+    def connect_via_broker_url(self, local_base: str) -> str:
+        """Local side: where the Connect button sends the user."""
+        return_to = local_base.rstrip("/") + "/api/gmail/broker/complete"
+        query = urllib.parse.urlencode({"return_to": return_to})
+        return f"{self.broker_base()}/api/gmail/broker/start?{query}"
+
+    def complete_broker_claim(self, claim: str) -> str:
+        """Local side: fetch tokens from the broker and store them locally."""
+        result = _http_json(f"{self.broker_base()}/api/gmail/broker/claim",
+                            data={"claim": claim})
+        email = result["email"]
+        tokens = self._load_tokens()
+        tokens[email] = {"refresh_token": result["refresh_token"],
+                         "access_token": result.get("access_token", "")}
+        self._save_tokens(tokens)
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO gmail_accounts (email, connected_at) VALUES (?, ?) "
+                "ON CONFLICT(email) DO NOTHING", (email, _now()))
+        return email
