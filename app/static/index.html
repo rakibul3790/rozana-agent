@@ -5,94 +5,153 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rozana Agent — Approval Inbox</title>
 <style>
-  :root { --bg:#faf7f2; --card:#fff; --ink:#1c1917; --muted:#78716c; --line:#e7e0d6;
-          --accent:#ea580c; --green:#16a34a; --yellow:#ca8a04; --red:#dc2626; }
+  :root { --bg:#f6f5f2; --card:#ffffff; --ink:#1a1f1e; --muted:#6b7280; --line:#e5e2da;
+          --brand:#0f3d36; --brand2:#14532d; --accent:#e85d04; --accent-soft:#fff1e6;
+          --green:#15803d; --yellow:#b45309; --red:#dc2626; --radius:16px;
+          --shadow:0 1px 2px rgba(16,24,20,.05),0 8px 24px -12px rgba(16,24,20,.14); }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
-  header { padding:28px 20px 8px; max-width:880px; margin:0 auto; }
-  h1 { margin:0; font-size:30px; letter-spacing:-.02em; }
-  h1 span { color:var(--accent); }
-  .tag { color:var(--muted); margin:6px 0 0; }
-  main { max-width:880px; margin:0 auto; padding:16px 20px 48px; }
-  .tools { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin:18px 0; }
-  .tool { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
-  .tool h3 { margin:0 0 6px; font-size:16px; }
-  .tool p { margin:0; color:var(--muted); font-size:14px; line-height:1.45; }
-  .badge { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.04em;
-           padding:2px 8px; border-radius:999px; background:#ffedd5; color:#9a3412; margin-bottom:8px; }
-  h2 { font-size:19px; margin:26px 0 10px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:10px; }
-  .card .title { font-weight:650; }
-  .card .detail { color:var(--muted); font-size:14px; margin-top:4px; line-height:1.45; }
-  .meta { font-size:12px; color:var(--muted); margin-top:8px; }
-  .risk-green{color:var(--green);font-weight:700} .risk-yellow{color:var(--yellow);font-weight:700} .risk-red{color:var(--red);font-weight:700}
-  .row { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
-  button { border:0; border-radius:10px; padding:9px 16px; font-weight:650; cursor:pointer; font-size:14px; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+         background:var(--bg); color:var(--ink); -webkit-font-smoothing:antialiased; }
+  header { background:linear-gradient(135deg,var(--brand),var(--brand2)); color:#fff;
+           padding:34px 20px 26px; }
+  .wrap { max-width:860px; margin:0 auto; }
+  .logo { display:flex; align-items:center; gap:12px; }
+  .logo-mark { width:44px; height:44px; border-radius:12px; background:var(--accent);
+               display:grid; place-items:center; font-size:24px; font-weight:800; }
+  h1 { margin:0; font-size:28px; letter-spacing:-.02em; }
+  h1 span { color:#fdba74; }
+  .tag { color:#cfe8d8; margin:10px 0 0; font-size:15px; line-height:1.55; }
+  nav { position:sticky; top:0; z-index:10; background:rgba(246,245,242,.92);
+        backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
+  nav .wrap { display:flex; gap:6px; overflow-x:auto; padding:10px 20px; scrollbar-width:none; }
+  nav a { white-space:nowrap; text-decoration:none; color:var(--ink); font-size:14px;
+          font-weight:600; padding:7px 14px; border-radius:999px; border:1px solid var(--line);
+          background:#fff; }
+  nav a:hover { border-color:var(--accent); color:var(--accent); }
+  main { max-width:860px; margin:0 auto; padding:8px 20px 56px; }
+  section { scroll-margin-top:70px; }
+  h2 { font-size:20px; letter-spacing:-.01em; margin:34px 0 6px; }
+  .sub { color:var(--muted); font-size:14px; margin:0 0 14px; line-height:1.55; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+          padding:18px; margin-bottom:12px; box-shadow:var(--shadow); }
+  .card .title { font-weight:700; font-size:15px; }
+  .card .detail { color:var(--muted); font-size:14px; margin-top:5px; line-height:1.55; }
+  .meta { font-size:13px; color:var(--muted); margin-top:10px; line-height:1.5; }
+  .status { font-size:13.5px; margin-top:12px; line-height:1.55; color:var(--brand2); font-weight:600; }
+  .status:empty { display:none; }
+  .risk-green{color:var(--green);font-weight:700} .risk-yellow{color:var(--yellow);font-weight:700}
+  .risk-red{color:var(--red);font-weight:700}
+  .row { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; align-items:center; }
+  button, .btn { border:0; border-radius:11px; padding:10px 18px; font-weight:650; cursor:pointer;
+                 font-size:14px; font-family:inherit; display:inline-block; }
+  button:active, .btn:active { transform:scale(.98); }
   .approve { background:var(--accent); color:#fff; }
-  .reject { background:#f5f0e8; color:var(--ink); }
-  .ghost { background:transparent; border:1px solid var(--line); color:var(--ink); }
-  .empty { color:var(--muted); border:1px dashed var(--line); border-radius:14px; padding:22px; text-align:center; }
+  .approve:hover { background:#d14e02; }
+  .reject { background:#f3f0e9; color:var(--ink); }
+  .ghost { background:#fff; border:1px solid var(--line); color:var(--ink); }
+  .ghost:hover { border-color:var(--accent); color:var(--accent); }
+  .empty { color:var(--muted); border:1.5px dashed var(--line); border-radius:var(--radius);
+           padding:24px; text-align:center; font-size:14px; background:#fff; }
   ul.plain { list-style:none; padding:0; margin:0; }
-  ul.plain li { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 16px; margin-bottom:8px; font-size:14px; }
+  ul.plain li { background:var(--card); border:1px solid var(--line); border-radius:13px;
+                padding:13px 16px; margin-bottom:8px; font-size:14px; line-height:1.55;
+                box-shadow:var(--shadow); }
+  ul.plain ul.plain li { box-shadow:none; background:#faf9f6; }
   .log { font-size:13px; color:var(--muted); }
+  input, textarea { border:1px solid var(--line); border-radius:11px; padding:11px 13px;
+                    font:inherit; font-size:15px; background:#fff; color:var(--ink); }
+  input:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:0; border-color:transparent; }
+  .field { flex:1; min-width:160px; }
+  .dropzone { border:1.5px dashed #d6cfc0; text-align:center; padding:32px 18px;
+              background:linear-gradient(180deg,#fff,#fffaf3); }
+  .dropzone .big { font-size:34px; }
+  .dropzone .title { font-size:16px; margin-top:8px; }
+  .tools { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; margin:22px 0 4px; }
+  .tool { background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+          padding:18px; box-shadow:var(--shadow); text-decoration:none; color:inherit; display:block; }
+  .tool:hover { border-color:var(--accent); }
+  .tool .icon { font-size:26px; }
+  .tool h3 { margin:8px 0 5px; font-size:16px; }
+  .tool p { margin:0; color:var(--muted); font-size:13.5px; line-height:1.55; }
+  .badge { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.05em;
+           padding:3px 9px; border-radius:999px; background:#dcfce7; color:#166534; }
+  footer { text-align:center; color:var(--muted); font-size:13px; padding:0 20px 40px; }
+  @media (max-width:560px) { h1{font-size:24px} .row button,.row .btn{flex:1;text-align:center}
+    input,textarea{width:100%} }
 </style>
 </head>
 <body>
-<header>
-  <h1>Rozana <span>Agent</span></h1>
-  <p class="tag">Nothing slips — your tasks, your money, your promises.<br>
-  AI does the work, you approve. Your data stays on your machine.</p>
-</header>
+<header><div class="wrap">
+  <div class="logo"><div class="logo-mark">R</div>
+    <h1>Rozana <span>Agent</span></h1></div>
+  <p class="tag"><strong>Nothing slips</strong> — your tasks, your money, your promises.<br>
+  AI does the work, you approve the important steps.</p>
+</div></header>
+<nav><div class="wrap">
+  <a href="#screenshot">📸 Screenshot</a>
+  <a href="#gmail">🧾 Gmail Tracker</a>
+  <a href="#inbox">✅ Approval Inbox</a>
+  <a href="#promises">🤝 Promises</a>
+</div></nav>
 <main>
   <section class="tools">
-    <div class="tool"><span class="badge">STEP B · READY</span>
-      <h3>📸 Screenshot-to-Task</h3>
-      <p>Drop a screenshot. Rozana reads it and proposes the task, date and reminder.</p></div>
-    <div class="tool"><span class="badge">STEP C · READY</span>
-      <h3>🧾 Gmail Purchase &amp; Renewal Tracker</h3>
-      <p>Connect multiple Gmail accounts. See every purchase and the next renewal date, per account and combined.</p></div>
-    <div class="tool"><span class="badge">STEP D · READY</span>
-      <h3>🤝 Promise Tracker</h3>
-      <p>Promises from screenshots and email, remembered and flagged before they break.</p></div>
+    <a class="tool" href="#screenshot"><span class="badge">READY</span>
+      <div class="icon">📸</div><h3>Screenshot-to-Task</h3>
+      <p>Drop a screenshot. Rozana reads it and proposes the task, date and reminder.</p></a>
+    <a class="tool" href="#gmail"><span class="badge">READY</span>
+      <div class="icon">🧾</div><h3>Gmail Purchase &amp; Renewal</h3>
+      <p>Connect multiple Gmail accounts. Every purchase and the next renewal date, per account and combined.</p></a>
+    <a class="tool" href="#promises"><span class="badge">READY</span>
+      <div class="icon">🤝</div><h3>Promise Tracker</h3>
+      <p>Promises from screenshots and email, remembered and flagged before they break.</p></a>
   </section>
 
-  <h2>📸 Screenshot-to-Task</h2>
-  <div class="card" id="dropzone" style="border-style:dashed;text-align:center;padding:28px 16px">
-    <div style="font-weight:650">Drop a screenshot here, paste it (Ctrl+V), or choose a file</div>
-    <div class="detail">Rozana reads it (Bangla/English) and proposes the task below.
-      The image is not stored. Needs your AI API key in .env.</div>
+  <section id="screenshot"><h2>📸 Screenshot-to-Task</h2>
+  <p class="sub">Give Rozana a screenshot — a chat, a notice, a bill. It reads Bangla or English and proposes the task for your approval. The image itself is never stored.</p>
+  <div class="card dropzone" id="dropzone">
+    <div class="big">📸</div>
+    <div class="title">Drop a screenshot here, paste it, or choose a file</div>
+    <div class="detail">On mobile, tap the button and pick from your gallery.</div>
     <div class="row" style="justify-content:center">
-      <label class="approve" style="border-radius:10px;padding:9px 16px;font-weight:650;cursor:pointer">
-        Choose screenshot
+      <label class="btn approve">Choose screenshot
         <input type="file" id="shotFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
       </label>
     </div>
-    <div id="shotStatus" class="meta"></div>
+    <div id="shotStatus" class="status"></div>
   </div>
   <div class="card">
-    <div class="title">No API key? Paste the screenshot's text instead</div>
-    <textarea id="shotText" rows="3" style="width:100%;margin-top:10px;border:1px solid var(--line);
-      border-radius:10px;padding:10px;font:inherit" placeholder="e.g. Please send the report by tomorrow 5 PM"></textarea>
+    <div class="title">Or paste the text instead</div>
+    <textarea id="shotText" rows="3" style="width:100%;margin-top:10px"
+      placeholder="e.g. Please send the report by tomorrow 5 PM"></textarea>
     <div class="row"><button class="approve" onclick="sendText()">Create proposal from text</button></div>
   </div>
 
-  <h2>🧾 Gmail Purchase &amp; Renewal Tracker</h2>
+  </section>
+  <section id="gmail"><h2>🧾 Gmail Purchase &amp; Renewal Tracker</h2>
+  <p class="sub">Connect one or more Gmail accounts (read-only). Rozana finds purchase and subscription mail, shows what was bought when and for how much, and detects the next renewal date — a separate brief per email, plus a combined brief. It never sends or deletes mail, and never cancels or pays anything.</p>
   <div class="card">
-    <div class="detail">Connect one or more Gmail accounts (read-only). Rozana finds
-      purchase and subscription mail, shows what was bought when and for how much,
-      and detects the next renewal date. Each email gets its own section below,
-      plus a combined brief. Rozana never sends/deletes mail and never cancels
-      or pays anything.</div>
+    <div class="title">Connect your Gmail</div>
+    <div class="detail">Use a Google <strong>App Password</strong> (not your normal password):
+      <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">create one here</a>
+      in 1 minute, then paste it below. Read-only access; revoke anytime from your Google account.
+      Add as many accounts as you like — each gets its own section.</div>
     <div class="row">
-      <button class="approve" onclick="connectGmail()">Connect Gmail account</button>
+      <input id="imapEmail" class="field" type="email" placeholder="you@gmail.com" autocomplete="email">
+      <input id="imapPassword" class="field" type="password" placeholder="16-character App Password" autocomplete="off">
+      <button class="approve" onclick="connectImap()">Connect &amp; sync</button>
+    </div>
+    <div class="row">
       <button class="ghost" onclick="syncGmail()">Sync now</button>
       <button class="ghost" onclick="demoGmail()">Load demo data</button>
     </div>
-    <div id="gmailStatus" class="meta"></div>
+    <div id="gmailStatus" class="status"></div>
   </div>
   <div id="gmailOverview"></div>
 
-  <h2>Approval Inbox</h2>
+  </section>
+  <section id="inbox"><h2>✅ Approval Inbox</h2>
+  <p class="sub">Nothing happens without your approval. Review each proposal, then approve or reject.</p>
   <div id="proposals"></div>
   <div class="row">
     <button class="ghost" onclick="seedDemo()">Load demo proposals</button>
@@ -102,36 +161,39 @@
   <h2>Tasks</h2>
   <ul class="plain" id="tasks"></ul>
 
-  <h2>🤝 Promise Tracker</h2>
+  </section>
+  <section id="promises"><h2>🤝 Promise Tracker</h2>
+  <p class="sub">Promises from screenshots, email or your own note — tracked with due-soon and overdue warnings. Rozana drafts follow-ups, never sends them.</p>
   <div class="card">
-    <div class="detail">Promises from screenshots, email or your own note — tracked
-      with due-soon and overdue warnings. Rozana drafts follow-ups, never sends them.</div>
     <div id="promiseStats" class="meta"></div>
     <div class="row">
-      <input id="promisePerson" placeholder="To whom? (e.g. Karim)"
-        style="flex:1;min-width:140px;border:1px solid var(--line);border-radius:10px;padding:9px;font:inherit">
-      <input id="promiseText" placeholder="Promise (e.g. Send the report)"
-        style="flex:2;min-width:180px;border:1px solid var(--line);border-radius:10px;padding:9px;font:inherit">
-      <input id="promiseDue" type="date"
-        style="border:1px solid var(--line);border-radius:10px;padding:9px;font:inherit">
+      <input id="promisePerson" placeholder="To whom? (e.g. Karim)" class="field">
+      <input id="promiseText" placeholder="Promise (e.g. Send the report)" class="field">
+      <input id="promiseDue" type="date">
       <button class="approve" onclick="addPromise()">Add promise</button>
     </div>
     <div class="row">
-      <input id="detectText" placeholder='Or paste text: "I will send it tomorrow" / "আমি আগামীকাল পাঠিয়ে দেবো"'
-        style="flex:1;min-width:220px;border:1px solid var(--line);border-radius:10px;padding:9px;font:inherit">
+      <input id="detectText" placeholder='Or paste text: "I will send it tomorrow" / "আমি আগামীকাল পাঠিয়ে দেবো"' class="field">
       <button class="ghost" onclick="detectPromise()">Detect promise</button>
     </div>
-    <div id="promiseStatus" class="meta"></div>
+    <div id="promiseStatus" class="status"></div>
   </div>
   <ul class="plain" id="promises"></ul>
 
-  <h2>Activity Log</h2>
+  </section>
+  <section><h2>Activity Log</h2>
   <ul class="plain log" id="log"></ul>
+</section>
 </main>
+<footer>Rozana Agent v0.1 · Your data stays on your machine · AI proposes, you approve</footer>
 <script>
 async function api(path, options) {
   const res = await fetch(path, options);
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) {
+    let message = 'Something went wrong (' + res.status + ')';
+    try { const data = await res.json(); if (data.detail) message = data.detail; } catch (e) {}
+    throw new Error(message);
+  }
   return res.json();
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -259,19 +321,24 @@ async function refreshGmail() {
         <button class="reject" onclick="disconnectGmail('${esc(account.email)}')">
           Disconnect &amp; delete data for ${esc(account.email)}</button></div>`;
     }
-    if (!data.oauth_configured) {
-      html += '<div class="empty">Google OAuth is not configured yet — see ' +
-        'automations/gmail_purchase_renewal/README.md. Demo data works without it.</div>';
-    }
     document.getElementById('gmailOverview').innerHTML = html;
   } catch (e) { /* tracker unavailable */ }
 }
-async function connectGmail() {
+async function connectImap() {
   const status = document.getElementById('gmailStatus');
+  const email = document.getElementById('imapEmail').value.trim();
+  const app_password = document.getElementById('imapPassword').value.trim();
+  if (!email || !app_password) { status.textContent = 'Enter your Gmail address and App Password first.'; return; }
+  status.textContent = 'Connecting to Gmail (read-only) and syncing purchase mail...';
   try {
-    const data = await api('/api/gmail/connect');
-    window.location.href = data.auth_url;
-  } catch (e) { status.textContent = e.message; }
+    const data = await api('/api/gmail/connect-imap', {method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email, app_password})});
+    document.getElementById('imapPassword').value = '';
+    status.textContent = '✅ Connected ' + data.email + ': ' + data.new_records +
+      ' purchase record(s) found from ' + data.scanned + ' mails.';
+  } catch (e) { status.textContent = '⚠️ ' + e.message; }
+  refreshGmail();
 }
 async function syncGmail() {
   const status = document.getElementById('gmailStatus');

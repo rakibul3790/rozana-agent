@@ -11,6 +11,10 @@ Each connected email gets its own section/brief, plus one combined brief.
 from __future__ import annotations
 
 import base64
+import email as email_lib
+import imaplib
+from email.header import decode_header
+from email.utils import parsedate_to_datetime
 import json
 import os
 import sqlite3
@@ -200,6 +204,9 @@ class PurchaseTracker:
     # ------------------------------------------------------------------ sync
     def sync_account(self, email: str, max_messages: int = 100) -> dict:
         """Read purchase-related mail (read-only) and store parsed records."""
+        entry = self._load_tokens().get(email, {})
+        if entry.get("imap_password") and not entry.get("refresh_token"):
+            return self._sync_imap(email, entry["imap_password"], max_messages)
         access = self._access_token(email)
         headers = {"Authorization": f"Bearer {access}"}
         query = urllib.parse.urlencode(
@@ -385,3 +392,106 @@ class PurchaseTracker:
             "combined": self._brief(self._purchases(), today),
             "accounts": accounts,
         }
+
+
+    # ------------------------------------------- Gmail via App Password (IMAP)
+    def connect_imap(self, email: str, app_password: str) -> dict:
+        """Connect a Gmail account with a Google App Password (IMAP, read-only).
+
+        The quick alternative to OAuth: no Google Cloud setup. The app
+        password is stored only in the local owner-only token file and can
+        be revoked anytime from the Google account.
+        """
+        email = email.strip().lower()
+        password = app_password.replace(" ", "")
+        if "@" not in email or len(password) < 8:
+            raise GmailError("Enter a valid Gmail address and its 16-character App Password")
+        self._imap_login(email, password)  # validate before storing
+        tokens = self._load_tokens()
+        tokens[email] = {"imap_password": password}
+        self._save_tokens(tokens)
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO gmail_accounts (email, connected_at) VALUES (?, ?) "
+                "ON CONFLICT(email) DO NOTHING", (email, _now()))
+        return self._sync_imap(email, password)
+
+    @staticmethod
+    def _imap_login(email: str, password: str) -> imaplib.IMAP4_SSL:
+        try:
+            client = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=30)
+            client.login(email, password)
+            return client
+        except imaplib.IMAP4.error as exc:
+            raise GmailError(
+                "Gmail login failed. Use an App Password (not your normal "
+                "password): Google Account -> Security -> App passwords. "
+                f"({exc})") from exc
+        except OSError as exc:
+            raise GmailError(f"Could not reach Gmail IMAP: {exc}") from exc
+
+    def _sync_imap(self, email: str, password: str,
+                   max_messages: int = 100) -> dict:
+        client = self._imap_login(email, password)
+        try:
+            client.select("INBOX", readonly=True)
+            status, data = client.search(
+                None, "X-GM-RAW", f'"{GMAIL_SEARCH_QUERY}"')
+            ids = data[0].split() if status == "OK" and data and data[0] else []
+            ids = ids[-max_messages:]
+            found = added = 0
+            for msg_id in ids:
+                status, fetched = client.fetch(msg_id, "(RFC822)")
+                if status != "OK" or not fetched or not isinstance(fetched[0], tuple):
+                    continue
+                record = self._record_from_raw_email(fetched[0][1])
+                if record is None:
+                    continue
+                found += 1
+                if self._store_record(email, record,
+                                      message_id=f"imap-{msg_id.decode()}"):
+                    added += 1
+        finally:
+            try:
+                client.logout()
+            except Exception:
+                pass
+        with self._connect() as conn:
+            conn.execute("UPDATE gmail_accounts SET last_sync_at = ? WHERE email = ?",
+                         (_now(), email))
+        return {"email": email, "scanned": len(ids),
+                "purchase_mails": found, "new_records": added}
+
+    @staticmethod
+    def _decode_header_value(value: str) -> str:
+        parts = []
+        for chunk, charset in decode_header(value or ""):
+            if isinstance(chunk, bytes):
+                parts.append(chunk.decode(charset or "utf-8", "replace"))
+            else:
+                parts.append(chunk)
+        return "".join(parts)
+
+    @classmethod
+    def _record_from_raw_email(cls, raw: bytes) -> dict | None:
+        message = email_lib.message_from_bytes(raw)
+        sender = cls._decode_header_value(message.get("From", ""))
+        subject = cls._decode_header_value(message.get("Subject", ""))
+        body = ""
+        if message.is_multipart():
+            for part in message.walk():
+                if part.get_content_type() == "text/plain":
+                    payload = part.get_payload(decode=True) or b""
+                    body = payload.decode(
+                        part.get_content_charset() or "utf-8", "replace")
+                    if body:
+                        break
+        else:
+            payload = message.get_payload(decode=True) or b""
+            body = payload.decode(
+                message.get_content_charset() or "utf-8", "replace")
+        try:
+            email_date = parsedate_to_datetime(message.get("Date", ""))
+        except (TypeError, ValueError):
+            email_date = datetime.now(timezone.utc)
+        return parse_email(sender, subject, body, email_date)

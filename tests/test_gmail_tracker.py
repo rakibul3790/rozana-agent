@@ -93,6 +93,19 @@ def test_disconnect_deletes_account_data():
     assert overview["combined"]["record_count"] == 2
 
 
+
+def test_parse_raw_email_for_imap():
+    raw = (b"From: Netflix <info@netflix.com>\r\n"
+           b"Subject: Your Netflix receipt\r\n"
+           b"Date: Mon, 14 Dec 2026 10:00:00 +0600\r\n"
+           b"Content-Type: text/plain; charset=utf-8\r\n\r\n"
+           b"Payment of $15.49. Subscription renews on January 14, 2027.\r\n")
+    rec = PurchaseTracker._record_from_raw_email(raw)
+    assert rec["vendor"] == "Netflix"
+    assert rec["renewal_at"] == "2027-01-14"
+    assert rec["renewal_confidence"] == "confirmed"
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):

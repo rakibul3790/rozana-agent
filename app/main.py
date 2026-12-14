@@ -337,3 +337,19 @@ def scan_gmail_promises(email: str) -> dict:
         raise HTTPException(400, str(exc)) from exc
     core.log("promise_gmail_scan", email)
     return result
+
+
+class GmailImapIn(BaseModel):
+    email: str
+    app_password: str
+
+
+@app.post("/api/gmail/connect-imap", status_code=201)
+def gmail_connect_imap(body: GmailImapIn) -> dict:
+    """Connect Gmail with an App Password (quick setup, read-only IMAP)."""
+    try:
+        result = tracker.connect_imap(body.email, body.app_password)
+    except GmailError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    core.log("gmail_connected_imap", body.email)
+    return {**result, "overview": tracker.overview()}
