@@ -13,11 +13,12 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.core import RozanaCore
+from automations.gmail_purchase_renewal.service import GmailError, PurchaseTracker
 from automations.screenshot_to_task.analyzer import (
     AnalyzerError,
     analyze_screenshot,
@@ -28,8 +29,9 @@ from automations.screenshot_to_task.analyzer import (
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = os.environ.get("ROZANA_DB", "rozana.db")
 
-app = FastAPI(title="Rozana Agent", version="0.2.0")
+app = FastAPI(title="Rozana Agent", version="0.3.0")
 core = RozanaCore(DB_PATH)
+tracker = PurchaseTracker(DB_PATH)
 
 
 class ProposalIn(BaseModel):
@@ -49,7 +51,7 @@ class SettingsIn(BaseModel):
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "app": "rozana-agent", "version": "0.2.0", "step": "B-screenshot-to-task"}
+    return {"ok": True, "app": "rozana-agent", "version": "0.3.0", "step": "C-gmail-purchase-renewal"}
 
 
 @app.get("/api/proposals")
@@ -180,3 +182,78 @@ def screenshot_text_to_task(body: ScreenshotTextIn) -> dict:
     proposals = extraction_to_proposals(core, extraction, source="screenshot-text")
     core.log("screenshot_text_analyzed", extraction["title"])
     return {"extraction": extraction, "proposals": proposals}
+
+
+# ------------------------------------------------- Gmail Purchase & Renewal
+
+class GmailImportIn(BaseModel):
+    email: str
+    sender: str
+    subject: str
+    body: str
+
+
+@app.get("/api/gmail/overview")
+def gmail_overview() -> dict:
+    return tracker.overview()
+
+
+@app.get("/api/gmail/connect")
+def gmail_connect() -> dict:
+    try:
+        return {"auth_url": tracker.auth_url()}
+    except GmailError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/gmail/callback")
+def gmail_callback(code: str = "", error: str = "") -> RedirectResponse:
+    if error or not code:
+        return RedirectResponse("/?gmail=error")
+    try:
+        email = tracker.handle_callback(code)
+    except GmailError:
+        return RedirectResponse("/?gmail=error")
+    core.log("gmail_connected", email)
+    return RedirectResponse("/?gmail=connected")
+
+
+@app.post("/api/gmail/sync")
+def gmail_sync(email: str | None = None) -> dict:
+    accounts = [a["email"] for a in tracker.list_accounts() if a["connected"]]
+    if email:
+        accounts = [email]
+    if not accounts:
+        raise HTTPException(400, "No connected Gmail account. Connect one first, "
+                                 "or load demo data to try the tracker.")
+    results = []
+    for account in accounts:
+        try:
+            results.append(tracker.sync_account(account))
+        except GmailError as exc:
+            results.append({"email": account, "error": str(exc)})
+    core.log("gmail_sync", ", ".join(accounts))
+    return {"results": results, "overview": tracker.overview()}
+
+
+@app.delete("/api/gmail/accounts/{email}")
+def gmail_disconnect(email: str) -> dict:
+    result = tracker.disconnect(email)
+    core.log("gmail_disconnected", email)
+    return result
+
+
+@app.post("/api/gmail/import", status_code=201)
+def gmail_import(body: GmailImportIn) -> dict:
+    """Paste one purchase email manually (works without Gmail access)."""
+    try:
+        return tracker.import_email_text(body.email, body.sender, body.subject, body.body)
+    except GmailError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/gmail/demo", status_code=201)
+def gmail_demo() -> dict:
+    result = tracker.seed_demo()
+    core.log("gmail_demo_seeded", str(result["added"]))
+    return {**result, "overview": tracker.overview()}

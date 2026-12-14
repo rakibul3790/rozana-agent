@@ -14,7 +14,7 @@ stays on your own machine.
 | Tool | What it does | Status |
 |---|---|---|
 | 📸 **Screenshot-to-Task** | Drop a screenshot; Rozana reads it and proposes the task, date and reminder | ✅ Ready (Step B) |
-| 🧾 **Gmail Purchase & Renewal Tracker** | Connect multiple Gmail accounts; see every purchase (what, when, how much) and the next subscription renewal date — per account and combined | Step C — planned |
+| 🧾 **Gmail Purchase & Renewal Tracker** | Connect multiple Gmail accounts; see every purchase (what, when, how much) and the next subscription renewal date — per account and combined | ✅ Ready (Step C) |
 | 🤝 **Promise Tracker** | Promises from screenshots and email, remembered and flagged before they break | Step D — planned |
 
 The long-term roadmap is **50 daily-task automations** in 10 categories.
@@ -49,6 +49,13 @@ Open http://127.0.0.1:8000 — you will see the **Approval Inbox**.
 Bangla or English and proposes the task for your approval. The image itself is
 not stored. No API key? Paste the screenshot's text instead — the built-in
 Bangla/English fallback still extracts the task, date and promise.
+
+**Gmail Purchase & Renewal Tracker:** connect one or more Gmail accounts
+(read-only) and see every purchase and the next renewal date — a separate
+section per email, plus a combined brief. Setup takes a few minutes with your
+own Google Cloud OAuth client; see
+[automations/gmail_purchase_renewal/README.md](automations/gmail_purchase_renewal/README.md).
+No Google setup yet? Click **Load demo data** to try it.
 
 Your data lives in a local SQLite file (`rozana.db`). AI API keys come from
 environment variables (see `.env.example`) and are never stored in the database.
