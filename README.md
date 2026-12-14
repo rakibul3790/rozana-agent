@@ -13,7 +13,7 @@ stays on your own machine.
 
 | Tool | What it does | Status |
 |---|---|---|
-| 📸 **Screenshot-to-Task** | Drop a screenshot; Rozana reads it and proposes the task, date and reminder | Step B — next |
+| 📸 **Screenshot-to-Task** | Drop a screenshot; Rozana reads it and proposes the task, date and reminder | ✅ Ready (Step B) |
 | 🧾 **Gmail Purchase & Renewal Tracker** | Connect multiple Gmail accounts; see every purchase (what, when, how much) and the next subscription renewal date — per account and combined | Step C — planned |
 | 🤝 **Promise Tracker** | Promises from screenshots and email, remembered and flagged before they break | Step D — planned |
 
@@ -35,7 +35,7 @@ Risk levels decide what needs your approval:
 - 🟡 **Yellow** — calendar events, drafts, file moves: needs your approval
 - 🔴 **Red** — sending messages, deleting files, anything with money: never automatic
 
-## Quick start (Step A: Core)
+## Quick start
 
 ```bash
 pip install -r requirements.txt
@@ -43,7 +43,12 @@ uvicorn app.main:app --reload
 ```
 
 Open http://127.0.0.1:8000 — you will see the **Approval Inbox**.
-Click **Load demo proposals** to try the approve/reject flow.
+
+**Screenshot-to-Task:** copy `.env.example` to `.env`, add your own AI API key
+(Gemini or OpenAI), then drop, paste or upload a screenshot. Rozana reads it in
+Bangla or English and proposes the task for your approval. The image itself is
+not stored. No API key? Paste the screenshot's text instead — the built-in
+Bangla/English fallback still extracts the task, date and promise.
 
 Your data lives in a local SQLite file (`rozana.db`). AI API keys come from
 environment variables (see `.env.example`) and are never stored in the database.

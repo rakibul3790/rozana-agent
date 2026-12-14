@@ -12,17 +12,23 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.core import RozanaCore
+from automations.screenshot_to_task.analyzer import (
+    AnalyzerError,
+    analyze_screenshot,
+    analyze_text,
+    extraction_to_proposals,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = os.environ.get("ROZANA_DB", "rozana.db")
 
-app = FastAPI(title="Rozana Agent", version="0.1.0")
+app = FastAPI(title="Rozana Agent", version="0.2.0")
 core = RozanaCore(DB_PATH)
 
 
@@ -43,7 +49,7 @@ class SettingsIn(BaseModel):
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "app": "rozana-agent", "version": "0.1.0", "step": "A-core"}
+    return {"ok": True, "app": "rozana-agent", "version": "0.2.0", "step": "B-screenshot-to-task"}
 
 
 @app.get("/api/proposals")
@@ -128,3 +134,49 @@ def index() -> FileResponse:
 
 
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+
+
+# ---------------------------------------------------------- Screenshot-to-Task
+
+ALLOWED_IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+
+
+class ScreenshotTextIn(BaseModel):
+    text: str
+
+
+@app.post("/api/screenshot", status_code=201)
+async def screenshot_to_task(file: UploadFile = File(...)) -> dict:
+    """Upload a screenshot; AI reads it and proposes task(s) for approval.
+
+    The image itself is not stored — only the extracted text is kept, inside
+    the proposal, so the user can verify what the AI read.
+    """
+    if file.content_type not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(400, f"Unsupported file type: {file.content_type}. "
+                                 "Upload a PNG, JPG, WEBP or GIF screenshot.")
+    image_bytes = await file.read()
+    if len(image_bytes) > MAX_IMAGE_BYTES:
+        raise HTTPException(413, "Screenshot is larger than 10 MB.")
+    if not image_bytes:
+        raise HTTPException(400, "Uploaded file is empty.")
+    try:
+        extraction = analyze_screenshot(image_bytes, file.content_type)
+    except AnalyzerError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    proposals = extraction_to_proposals(core, extraction, source=f"screenshot:{file.filename}")
+    core.log("screenshot_analyzed", extraction["title"])
+    return {"extraction": extraction, "proposals": proposals}
+
+
+@app.post("/api/screenshot/text", status_code=201)
+def screenshot_text_to_task(body: ScreenshotTextIn) -> dict:
+    """Text fallback: paste the text from a screenshot (no API key needed)."""
+    try:
+        extraction = analyze_text(body.text)
+    except AnalyzerError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    proposals = extraction_to_proposals(core, extraction, source="screenshot-text")
+    core.log("screenshot_text_analyzed", extraction["title"])
+    return {"extraction": extraction, "proposals": proposals}

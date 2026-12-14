@@ -45,7 +45,7 @@
 </header>
 <main>
   <section class="tools">
-    <div class="tool"><span class="badge">STEP B · COMING NEXT</span>
+    <div class="tool"><span class="badge">STEP B · READY</span>
       <h3>📸 Screenshot-to-Task</h3>
       <p>Drop a screenshot. Rozana reads it and proposes the task, date and reminder.</p></div>
     <div class="tool"><span class="badge">STEP C · PLANNED</span>
@@ -55,6 +55,26 @@
       <h3>🤝 Promise Tracker</h3>
       <p>Promises from screenshots and email, remembered and flagged before they break.</p></div>
   </section>
+
+  <h2>📸 Screenshot-to-Task</h2>
+  <div class="card" id="dropzone" style="border-style:dashed;text-align:center;padding:28px 16px">
+    <div style="font-weight:650">Drop a screenshot here, paste it (Ctrl+V), or choose a file</div>
+    <div class="detail">Rozana reads it (Bangla/English) and proposes the task below.
+      The image is not stored. Needs your AI API key in .env.</div>
+    <div class="row" style="justify-content:center">
+      <label class="approve" style="border-radius:10px;padding:9px 16px;font-weight:650;cursor:pointer">
+        Choose screenshot
+        <input type="file" id="shotFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+      </label>
+    </div>
+    <div id="shotStatus" class="meta"></div>
+  </div>
+  <div class="card">
+    <div class="title">No API key? Paste the screenshot's text instead</div>
+    <textarea id="shotText" rows="3" style="width:100%;margin-top:10px;border:1px solid var(--line);
+      border-radius:10px;padding:10px;font:inherit" placeholder="e.g. Please send the report by tomorrow 5 PM"></textarea>
+    <div class="row"><button class="approve" onclick="sendText()">Create proposal from text</button></div>
+  </div>
 
   <h2>Approval Inbox</h2>
   <div id="proposals"></div>
@@ -114,6 +134,42 @@ async function seedDemo() {
   await api('/api/demo/seed', {method: 'POST'});
   refresh();
 }
+async function sendScreenshot(file) {
+  const status = document.getElementById('shotStatus');
+  status.textContent = 'Reading screenshot...';
+  const form = new FormData();
+  form.append('file', file);
+  try {
+    const data = await api('/api/screenshot', {method: 'POST', body: form});
+    status.textContent = 'Done: ' + data.proposals.length + ' proposal(s) added below. Approve to add the task.';
+  } catch (e) {
+    status.textContent = 'Could not read screenshot: ' + e.message;
+  }
+  refresh();
+}
+async function sendText() {
+  const text = document.getElementById('shotText').value.trim();
+  if (!text) return;
+  await api('/api/screenshot/text', {method: 'POST',
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text})});
+  document.getElementById('shotText').value = '';
+  refresh();
+}
+document.getElementById('shotFile').addEventListener('change', e => {
+  if (e.target.files[0]) sendScreenshot(e.target.files[0]);
+});
+const dz = document.getElementById('dropzone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.style.borderColor = 'var(--accent)'; });
+dz.addEventListener('dragleave', () => dz.style.borderColor = '');
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.style.borderColor = '';
+  const file = e.dataTransfer.files[0];
+  if (file) sendScreenshot(file);
+});
+document.addEventListener('paste', e => {
+  const item = [...(e.clipboardData || {}).items || []].find(i => i.type.startsWith('image/'));
+  if (item) sendScreenshot(item.getAsFile());
+});
 refresh();
 </script>
 </body>
