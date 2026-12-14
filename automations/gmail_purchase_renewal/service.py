@@ -122,9 +122,38 @@ class PurchaseTracker:
             pass
 
     # ----------------------------------------------------------------- oauth
-    @staticmethod
-    def oauth_configured() -> bool:
-        return bool(os.environ.get("GOOGLE_CLIENT_ID") and os.environ.get("GOOGLE_CLIENT_SECRET"))
+    def _oauth_file(self) -> Path:
+        return self.token_file.parent / "oauth_client.json"
+
+    def oauth_credentials(self) -> tuple[str, str]:
+        client_id = os.environ.get("GOOGLE_CLIENT_ID", "")
+        client_secret = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+        if client_id and client_secret:
+            return client_id, client_secret
+        try:
+            data = json.loads(self._oauth_file().read_text(encoding="utf-8"))
+            return data.get("client_id", ""), data.get("client_secret", "")
+        except (OSError, json.JSONDecodeError):
+            return client_id, client_secret
+
+    def oauth_configured(self) -> bool:
+        client_id, client_secret = self.oauth_credentials()
+        return bool(client_id and client_secret)
+
+    def save_oauth_client(self, client_id: str, client_secret: str) -> dict:
+        client_id = client_id.strip()
+        client_secret = client_secret.strip()
+        if not client_id.endswith(".apps.googleusercontent.com") or len(client_secret) < 10:
+            raise GmailError("That does not look like a Google OAuth Client ID and secret")
+        path = self._oauth_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(
+            {"client_id": client_id, "client_secret": client_secret}), encoding="utf-8")
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        return {"oauth_configured": True}
 
     @staticmethod
     def redirect_uri() -> str:
@@ -139,7 +168,7 @@ class PurchaseTracker:
                 "(steps in automations/gmail_purchase_renewal/README.md). "
                 "Meanwhile you can load demo data or paste an email manually.")
         params = {
-            "client_id": os.environ["GOOGLE_CLIENT_ID"],
+            "client_id": self.oauth_credentials()[0],
             "redirect_uri": self.redirect_uri(),
             "response_type": "code",
             "scope": SCOPES,
@@ -152,8 +181,8 @@ class PurchaseTracker:
         """Exchange the OAuth code, store the refresh token, return the email."""
         token = _http_json("https://oauth2.googleapis.com/token", form=True, data={
             "code": code,
-            "client_id": os.environ.get("GOOGLE_CLIENT_ID", ""),
-            "client_secret": os.environ.get("GOOGLE_CLIENT_SECRET", ""),
+            "client_id": self.oauth_credentials()[0],
+            "client_secret": self.oauth_credentials()[1],
             "redirect_uri": self.redirect_uri(),
             "grant_type": "authorization_code",
         })
@@ -188,8 +217,8 @@ class PurchaseTracker:
         if not entry or not entry.get("refresh_token"):
             raise GmailError(f"{email} is not connected")
         token = _http_json("https://oauth2.googleapis.com/token", form=True, data={
-            "client_id": os.environ.get("GOOGLE_CLIENT_ID", ""),
-            "client_secret": os.environ.get("GOOGLE_CLIENT_SECRET", ""),
+            "client_id": self.oauth_credentials()[0],
+            "client_secret": self.oauth_credentials()[1],
             "refresh_token": entry["refresh_token"],
             "grant_type": "refresh_token",
         })

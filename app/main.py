@@ -353,3 +353,19 @@ def gmail_connect_imap(body: GmailImapIn) -> dict:
         raise HTTPException(400, str(exc)) from exc
     core.log("gmail_connected_imap", body.email)
     return {**result, "overview": tracker.overview()}
+
+
+class OAuthClientIn(BaseModel):
+    client_id: str
+    client_secret: str
+
+
+@app.post("/api/gmail/oauth-config", status_code=201)
+def gmail_oauth_config(body: OAuthClientIn) -> dict:
+    """Save the owner's Google OAuth client (server-side, owner-only file)."""
+    try:
+        result = tracker.save_oauth_client(body.client_id, body.client_secret)
+    except GmailError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    core.log("gmail_oauth_configured", "client saved")
+    return result

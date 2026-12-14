@@ -138,6 +138,16 @@
     <div class="row">
       <button class="approve" onclick="connectGoogle()">🔐 Connect with Google</button>
     </div>
+    <div id="oauthSetup" style="display:none">
+      <div class="detail" style="margin-top:14px"><strong>One-time owner setup:</strong>
+        paste the Google OAuth Client ID and secret from Google Cloud Console.
+        They are stored only on this server.</div>
+      <div class="row">
+        <input id="oauthClientId" class="field" placeholder="Client ID (...apps.googleusercontent.com)">
+        <input id="oauthClientSecret" class="field" type="password" placeholder="Client secret">
+        <button class="ghost" onclick="saveOAuth()">Save</button>
+      </div>
+    </div>
     <div class="detail" style="margin-top:14px">Alternative: use a Google
       <strong>App Password</strong> (<a href="https://myaccount.google.com/apppasswords"
       target="_blank" rel="noopener">create one here</a>) instead.</div>
@@ -327,6 +337,8 @@ async function refreshGmail() {
           Disconnect &amp; delete data for ${esc(account.email)}</button></div>`;
     }
     document.getElementById('gmailOverview').innerHTML = html;
+    document.getElementById('oauthSetup').style.display =
+      data.oauth_configured ? 'none' : 'block';
   } catch (e) { /* tracker unavailable */ }
 }
 async function connectGoogle() {
@@ -334,6 +346,18 @@ async function connectGoogle() {
   try {
     const data = await api('/api/gmail/connect');
     window.location.href = data.auth_url;
+  } catch (e) { status.textContent = '⚠️ ' + e.message; }
+}
+async function saveOAuth() {
+  const status = document.getElementById('gmailStatus');
+  try {
+    await api('/api/gmail/oauth-config', {method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        client_id: document.getElementById('oauthClientId').value.trim(),
+        client_secret: document.getElementById('oauthClientSecret').value.trim()})});
+    status.textContent = '✅ Google setup saved. Now tap Connect with Google.';
+    refreshGmail();
   } catch (e) { status.textContent = '⚠️ ' + e.message; }
 }
 async function connectImap() {
