@@ -57,7 +57,12 @@ def _http_json(url: str, data: dict | None = None, headers: dict | None = None,
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", "replace")[:500]
-        raise GmailError(f"Google API error {exc.code}: {detail}") from exc
+        if "insufficient" in detail.lower() or "ACCESS_TOKEN_SCOPE" in detail:
+            raise GmailError(
+                "Gmail permission was not granted. Disconnect the account "
+                "below, tap Connect with Google again, and tick the Gmail "
+                "read permission checkbox on Google's page.") from exc
+        raise GmailError(f"Google API error {exc.code}: {detail[:200]}") from exc
     except urllib.error.URLError as exc:
         raise GmailError(f"Could not reach Google: {exc.reason}") from exc
 
