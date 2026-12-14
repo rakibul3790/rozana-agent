@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f2e2b"/>
+      <stop offset="1" stop-color="#14532d"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="300" fill="url(#bg)" rx="24"/>
+  <text x="70" y="118" font-family="Segoe UI, Arial, sans-serif" font-size="72" font-weight="700" fill="#ffffff">Rozana Agent</text>
+  <text x="72" y="172" font-family="Segoe UI, Arial, sans-serif" font-size="30" fill="#bbf7d0">Nothing slips — your tasks, your money, your promises.</text>
+  <text x="72" y="228" font-family="Segoe UI, Arial, sans-serif" font-size="24" fill="#d1fae5">AI automations for your daily tasks, with human approval.</text>
+  <text x="930" y="150" font-size="110">🤝</text>
+  <text x="1030" y="150" font-size="110">🧾</text>
+  <text x="980" y="250" font-size="110">📸</text>
+</svg>

@@ -31,7 +31,7 @@ from automations.screenshot_to_task.analyzer import (
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = os.environ.get("ROZANA_DB", "rozana.db")
 
-app = FastAPI(title="Rozana Agent", version="0.4.0")
+app = FastAPI(title="Rozana Agent", version="0.1.0")
 core = RozanaCore(DB_PATH)
 tracker = PurchaseTracker(DB_PATH)
 promises = PromiseTracker(DB_PATH)
@@ -54,7 +54,7 @@ class SettingsIn(BaseModel):
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "app": "rozana-agent", "version": "0.4.0", "step": "D-promise-tracker"}
+    return {"ok": True, "app": "rozana-agent", "version": "0.1.0", "step": "E-v0.1.0-release"}
 
 
 @app.get("/api/proposals")
