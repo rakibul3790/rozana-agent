@@ -21,6 +21,10 @@ from app.core import RozanaCore
 from automations.gmail_purchase_renewal.service import GmailError, PurchaseTracker
 from automations.promise_tracker.service import (
     PromiseError, PromiseTracker, followup_draft)
+from automations.daily_brief.service import build_daily_brief
+from automations.inbox_to_action.service import propose_from_email, scan_inbox
+from automations.voice_note_router.service import (
+    VoiceError, route_voice_text, transcribe_audio)
 from automations.screenshot_to_task.analyzer import (
     AnalyzerError,
     analyze_screenshot,
@@ -405,3 +409,53 @@ def gmail_oauth_config(body: OAuthClientIn) -> dict:
         raise HTTPException(400, str(exc)) from exc
     core.log("gmail_oauth_configured", "client saved")
     return result
+
+
+# ------------------------------------------------- Daily Brief / Voice / Inbox
+@app.get("/api/daily-brief")
+def daily_brief() -> dict:
+    return build_daily_brief(core, promises, tracker)
+
+
+class VoiceTextIn(BaseModel):
+    text: str
+
+
+@app.post("/api/voice/text", status_code=201)
+def voice_text(body: VoiceTextIn) -> dict:
+    if not body.text.strip():
+        raise HTTPException(400, "Transcript text is empty")
+    return route_voice_text(core, body.text.strip())
+
+
+@app.post("/api/voice", status_code=201)
+async def voice_note(file: UploadFile = File(...)) -> dict:
+    data = await file.read()
+    if len(data) > 20 * 1024 * 1024:
+        raise HTTPException(413, "Audio file too large (max 20 MB)")
+    mime = file.content_type or "audio/mpeg"
+    try:
+        transcript = transcribe_audio(data, mime)
+    except VoiceError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return route_voice_text(core, transcript)
+
+
+class InboxEmailIn(BaseModel):
+    subject: str = ""
+    snippet: str = ""
+    sender: str = ""
+
+
+@app.post("/api/inbox/email", status_code=201)
+def inbox_email(body: InboxEmailIn) -> dict:
+    proposal = propose_from_email(core, body.subject, body.snippet, body.sender)
+    return {"needs_action": proposal is not None, "proposal": proposal}
+
+
+@app.post("/api/inbox/scan")
+def inbox_scan(email: str) -> dict:
+    try:
+        return scan_inbox(core, tracker, email)
+    except Exception as exc:
+        raise HTTPException(400, str(exc)[:300]) from exc
